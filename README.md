@@ -54,6 +54,12 @@ docker-compose -f deploy.docker-compose.yaml up -d
 ```
 Looking for Helm chart or custom branch deployment? Read our installation doc [here](https://docs.drdroid.io/docs/installation).
 
+### Secret handling
+
+Connector values are encrypted in the database with Fernet. API tokens are stored as one-way SHA-256 digests and are returned in plaintext only once when created. For deployments, set a stable `PLAYBOOKS_ENCRYPTION_KEY` (a URL-safe base64 Fernet key) through your deployment secret store **before applying migrations**. Keep the key backed up and unchanged while encrypted values exist; changing or losing it makes those values unreadable. If unset, the application derives a development-compatible key from `DJANGO_SECRET_KEY`, which is not recommended for production. The connector-key migration encrypts existing plaintext rows and the API-token migration hashes existing tokens; the token migration cannot be reversed. Backups and historical logs created before those migrations may still contain secrets.
+
+Connector settings can use `secret://NAME` or `env://NAME` references instead of literal secret values. By default, these resolve from environment variables at runtime. To integrate an external secret manager, set `PLAYBOOKS_SECRET_RESOLVER` to a dotted Python callable path; the callable receives the name after `secret://`. Connector metadata jobs pass IDs rather than credentials through Celery. Account owners and staff can manage secrets by default; grant `connectors.add_connectorkey` or `connectors.change_connectorkey` to Django users/groups for delegated access. Add custom fields to `PLAYBOOKS_SENSITIVE_FIELDS` (comma-separated) to redact them from execution data and logs.
+
 #### 3. Learn more: Watch tutorials on our [YouTube](https://www.youtube.com/@DrDroidDev) channel
 
 ## Connect with us:

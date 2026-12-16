@@ -6,6 +6,7 @@ from django.core.cache import caches
 from rest_framework import exceptions
 
 from accounts.models import AccountApiToken, Account
+from utils.security_utils import digest_token
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,8 @@ class AccountApiTokenCache:
         self._timeout = 30
 
     def _get(self, api_key: str):
+        if not isinstance(api_key, str) or len(api_key) != 40 or any(char not in "0123456789abcdef" for char in api_key):
+            raise exceptions.AuthenticationFailed('Invalid token.')
         try:
             token = AccountApiToken.objects.get(key=api_key)
         except AccountApiToken.DoesNotExist:
@@ -28,13 +31,17 @@ class AccountApiTokenCache:
         if not self._enabled:
             return self._get(api_key)
 
-        key = f'account_api_token:{api_key}'
+        key = f'account_api_token:{digest_token(api_key)}'
         value = caches[self._cache_key].get(key)
         if value is not None:
             return value
         token = self._get(api_key)
         caches[self._cache_key].set(key, token, timeout=self._timeout)
         return token
+
+    def delete(self, api_key):
+        key = f'account_api_token:{digest_token(api_key)}'
+        caches[self._cache_key].delete(key)
 
 
 class AccountCache:

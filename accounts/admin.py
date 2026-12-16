@@ -42,7 +42,6 @@ class CustomUserAdmin(UserAdmin):
 @admin.register(AccountApiToken)
 class AccountApiTokenAdmin(admin.ModelAdmin):
     list_display = [
-        "key",
         "account",
         "created_by",
         "created_at",

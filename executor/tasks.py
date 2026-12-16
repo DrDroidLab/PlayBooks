@@ -26,6 +26,7 @@ from protos.playbooks.playbook_pb2 import Playbook as PlaybookProto, PlaybookTas
     PlaybookStep as PlaybookStepProto, PlaybookStepResultCondition, PlaybookStepRelationExecutionLog, \
     PlaybookExecution as PlaybookExecutionProto
 from utils.proto_utils import dict_to_proto, proto_to_dict
+from utils.security_utils import redact_sensitive_data
 
 logger = logging.getLogger(__name__)
 
@@ -37,29 +38,28 @@ def store_step_execution_logs(account: Account, db_playbook: PlayBook, db_pb_exe
         for sel in step_execution_logs:
             all_task_executions = []
             all_step_relation_executions = []
-            logger.info(f"Step Execution Log: {sel}")
             for tel in sel.task_execution_logs:
-                logger.info(f"Task Execution Log: {tel}")
                 all_task_executions.append({
                     'task_id': tel.task.id.value,
-                    'task_result': proto_to_dict(tel.result),
-                    'task_interpretation': proto_to_dict(tel.interpretation),
-                    'execution_global_variable_set': proto_to_dict(
+                    'task_result': redact_sensitive_data(proto_to_dict(tel.result)),
+                    'task_interpretation': redact_sensitive_data(proto_to_dict(tel.interpretation)),
+                    'execution_global_variable_set': redact_sensitive_data(proto_to_dict(
                         tel.execution_global_variable_set) if tel.execution_global_variable_set else None,
+                    ),
                 })
             for srel in sel.relation_execution_logs:
-                logger.info(f"Relation Execution Log: {srel}")
                 all_step_relation_executions.append({
                     'relation_id': srel.relation.id.value,
                     'evaluation_result': srel.evaluation_result.value,
-                    'evaluation_output': proto_to_dict(srel.evaluation_output) if srel.evaluation_output else None,
-                    'step_relation_interpretation': proto_to_dict(
-                        srel.step_relation_interpretation) if srel.step_relation_interpretation else None
+                    'evaluation_output': redact_sensitive_data(proto_to_dict(srel.evaluation_output))
+                    if srel.evaluation_output else None,
+                    'step_relation_interpretation': redact_sensitive_data(proto_to_dict(
+                        srel.step_relation_interpretation)) if srel.step_relation_interpretation else None
                 })
             all_step_executions[sel.step.id.value] = {
                 'all_task_executions': all_task_executions,
                 'all_step_relation_executions': all_step_relation_executions,
-                'step_interpretation': proto_to_dict(sel.step_interpretation)
+                'step_interpretation': redact_sensitive_data(proto_to_dict(sel.step_interpretation))
             }
         bulk_create_playbook_execution_log(account, db_playbook, db_pb_execution, all_step_executions, user=user, tr=tr)
     except Exception as exc:

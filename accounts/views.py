@@ -15,7 +15,7 @@ from accounts.models import get_request_account, Account, AccountApiToken, User,
     AccountUserOauth2SessionCodeStore
 from accounts.signals import generate_account_token_on_email_confirmed
 from accounts.tasks import send_reset_password_email, send_user_invite_email
-from accounts.cache import GLOBAL_ACCOUNT_FORGOT_PASSWORD_TOKEN_CACHE
+from accounts.cache import GLOBAL_ACCOUNT_API_TOKEN_CACHE, GLOBAL_ACCOUNT_FORGOT_PASSWORD_TOKEN_CACHE
 from accounts.utils import create_random_password
 
 from protos.accounts.account_pb2 import User as UserProto, SSOProvider
@@ -32,6 +32,7 @@ from playbooks.utils.decorators import web_api, auth_web_api
 from playbooks.utils.meta import get_meta
 from playbooks.utils.queryset import filter_page
 from utils.cryptography_utils import generate_code_verifier, generate_code_challenge
+from utils.security_utils import can_manage_secrets
 from utils.proto_utils import proto_to_dict
 from utils.uri_utils import build_absolute_uri
 
@@ -46,7 +47,7 @@ def get_account_api_tokens(request_message: GetAccountApiTokensRequest) -> \
 
     total_count = qs.count()
     page = request_message.meta.page
-    account_api_tokens = [account_api_token.proto for account_api_token in
+    account_api_tokens = [account_api_token.masked_proto for account_api_token in
                           filter_page(qs.order_by("-created_at"), page)]
 
     return GetAccountApiTokensResponse(
@@ -59,6 +60,9 @@ def create_account_api_token(request_message: CreateAccountApiTokenRequest) -> \
         Union[CreateAccountApiTokenResponse, HttpResponse]:
     user = get_current_request().user
     account: Account = get_request_account()
+    if not can_manage_secrets(user, account):
+        return CreateAccountApiTokenResponse(success=BoolValue(value=False),
+                                             message=Message(title='Not authorized to manage secrets'))
 
     api_token = AccountApiToken(account=account, created_by=user)
     api_token.save()
@@ -69,8 +73,10 @@ def create_account_api_token(request_message: CreateAccountApiTokenRequest) -> \
 def delete_account_api_token(request_message: DeleteAccountApiTokenRequest) -> \
         Union[DeleteAccountApiTokenResponse, HttpResponse]:
     account: Account = get_request_account()
+    if not can_manage_secrets(get_request_user(), account):
+        return DeleteAccountApiTokenResponse(success=BoolValue(value=False))
     key: str = request_message.account_api_token_key
-    if key == "":
+    if len(key) != 40 or any(char not in "0123456789abcdef" for char in key):
         return DeleteAccountApiTokenResponse(success=BoolValue(value=False))
     try:
         api_token = AccountApiToken.objects.get(key=key, account=account)
@@ -78,6 +84,7 @@ def delete_account_api_token(request_message: DeleteAccountApiTokenRequest) -> \
         return DeleteAccountApiTokenResponse(success=BoolValue(value=False))
 
     api_token.delete()
+    GLOBAL_ACCOUNT_API_TOKEN_CACHE.delete(key)
     return DeleteAccountApiTokenResponse(success=BoolValue(value=True))
 
 

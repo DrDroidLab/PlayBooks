@@ -16,6 +16,7 @@ from protos.accounts.account_pb2 import AccountApiToken as AccountApiTokenProto,
 from playbooks.threadlocal import get_current_request, get_current_request_account, set_current_request_account, \
     get_current_request_user, set_current_request_user
 from utils.cryptography_utils import generate_uuid_with_timestamp
+from utils.security_utils import HashedTokenField
 
 
 class Account(models.Model):
@@ -184,7 +185,7 @@ class UserInvitation(models.Model):
 
 
 class ApiToken(models.Model):
-    key = models.CharField("Key", max_length=40, primary_key=True)
+    key = HashedTokenField("Key", primary_key=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, related_name='api_token',
         on_delete=models.CASCADE, verbose_name="User"
@@ -196,7 +197,7 @@ class ApiToken(models.Model):
         verbose_name_plural = 'ApiTokens'
 
     def __str__(self):
-        return f'{self.key}'
+        return f'********{self.key[-4:]}' if self.key else 'API token'
 
     @classmethod
     def generate_key(cls):
@@ -215,7 +216,7 @@ class ApiToken(models.Model):
 
 
 class AccountApiToken(models.Model):
-    key = models.CharField("Key", max_length=40, primary_key=True)
+    key = HashedTokenField("Key", primary_key=True)
     account = models.ForeignKey(Account, related_name='account_api_token', on_delete=models.CASCADE)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, related_name='account_api_token',
@@ -228,7 +229,7 @@ class AccountApiToken(models.Model):
         verbose_name_plural = 'AccountApiTokens'
 
     def __str__(self):
-        return f'{self.account_id}:{self.key}'
+        return f'{self.account_id}:********{self.key[-4:]}' if self.key else f'{self.account_id}:API token'
 
     @classmethod
     def generate_key(cls):
@@ -249,6 +250,15 @@ class AccountApiToken(models.Model):
     def proto(self):
         return AccountApiTokenProto(
             key=self.key,
+            created_by=self.created_by.email,
+            created_at=self.created_at_timestamp,
+            account_id=self.account_id
+        )
+
+    @cached_property
+    def masked_proto(self):
+        return AccountApiTokenProto(
+            key=f'********{self.key[-4:]}',
             created_by=self.created_by.email,
             created_at=self.created_at_timestamp,
             account_id=self.account_id

@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import maskCharacter from "../utils/common/maskCharacter.js";
 import { DataGrid } from "@mui/x-data-grid";
-import Button from "@mui/material/Button";
 import Snackbar from "@mui/material/Snackbar";
 import Alert from "@mui/material/Alert";
 import Paper from "@mui/material/Paper";
@@ -42,39 +41,10 @@ const columns = [
     headerName: "Created by",
     flex: 1,
   },
-  {
-    flex: 1,
-    renderCell: (params) => {
-      const apiKeyVal = params.row.key;
-      const handleCopyClick = (val) => async () => {
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(val);
-        } else {
-          const textArea = document.createElement("textarea");
-          textArea.value = val;
-          textArea.style.position = "absolute";
-          textArea.style.left = "-999999px";
-          document.body.prepend(textArea);
-          textArea.select();
-          try {
-            document.execCommand("copy");
-          } catch (error) {
-            console.error(error);
-          } finally {
-            textArea.remove();
-          }
-        }
-      };
-      return (
-        <Button variant="text" onClick={handleCopyClick(apiKeyVal)}>
-          Copy Token
-        </Button>
-      );
-    },
-  },
 ];
 
 const ApiTokens = () => {
+  const [newApiToken, setNewApiToken] = useState("");
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(0);
   const meta = {
@@ -102,8 +72,9 @@ const ApiTokens = () => {
   };
 
   const handleCreateApiKey = async () => {
-    await triggerGenerateAPIKey();
-    window.location.reload();
+    const response = await triggerGenerateAPIKey().unwrap();
+    setNewApiToken(response?.account_api_token?.key ?? "");
+    refetch();
   };
 
   return (
@@ -155,6 +126,20 @@ const ApiTokens = () => {
           </Paper>
         </SuspenseLoader>
       </main>
+      <Snackbar
+        open={Boolean(newApiToken)}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}>
+        <Alert severity="success" sx={{ width: "100%" }} onClose={() => setNewApiToken("")}
+          action={
+            <button
+              className="font-medium underline"
+              onClick={() => navigator.clipboard?.writeText(newApiToken)}>
+              Copy once
+            </button>
+          }>
+          Save this API token now; it will not be shown again: {newApiToken}
+        </Alert>
+      </Snackbar>
       <Snackbar
         open={isError}
         autoHideDuration={6000}

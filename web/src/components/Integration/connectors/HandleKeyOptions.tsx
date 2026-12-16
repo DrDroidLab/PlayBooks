@@ -23,6 +23,9 @@ function HandleKeyOptions({
 }: HandleKeyOptionsPropTypes) {
   const dispatch = useDispatch();
   const currentConnector = useSelector(connectorSelector);
+  const isSensitive = /api key|token|password|secret|credential|private|pem|service account|certificate authority|webhook/i.test(
+    option.display_name ?? "",
+  );
 
   switch (option.display_name) {
     case "Service Account JSON":
@@ -41,7 +44,7 @@ function HandleKeyOptions({
           }}
           placeholder={`Enter ${option.display_name}`}
           length={500}
-          className="h-40 lg:!max-w-1/2 !max-w-full !w-[300px] text-xs outline-none"
+          className={`h-40 lg:!max-w-1/2 !max-w-full !w-[300px] text-xs outline-none ${isSensitive ? "[-webkit-text-security:disc]" : ""}`}
         />
       );
     case "SSL Certificate Authority Data":
@@ -59,7 +62,7 @@ function HandleKeyOptions({
           }}
           placeholder={`Enter ${option.display_name} or enter path to certificate in the next field`}
           length={500}
-          className="border rounded-lg h-40 lg:max-w-1/2 max-w-full mr-2 p-2 w-[300px] resize-none text-xs outline-none"
+          className={`border rounded-lg h-40 lg:max-w-1/2 max-w-full mr-2 p-2 w-[300px] resize-none text-xs outline-none ${isSensitive ? "[-webkit-text-security:disc]" : ""}`}
         />
       );
     case "Enable TLS certificate validation":
@@ -98,7 +101,8 @@ function HandleKeyOptions({
           }}
           disabled={connectorActive}
           value={value ?? currentConnector[option.key_type]}
-          placeholder={option.display_name}
+          type={isSensitive ? "password" : "text"}
+          placeholder={isSensitive ? `Enter ${option.display_name}` : option.display_name}
           className="!w-[300px]"
         />
       );
