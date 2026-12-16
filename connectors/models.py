@@ -10,6 +10,7 @@ from utils.model_utils import generate_choices
 from google.protobuf.wrappers_pb2 import StringValue, BoolValue, UInt64Value
 
 from accounts.models import Account
+from utils.security_utils import EncryptedTextField, is_sensitive_field, mask_secret, resolve_secret_value
 
 from protos.connectors.connector_pb2 import Connector as ConnectorProto, ConnectorKey as ConnectorKeyProto, \
     PeriodicRunStatus
@@ -518,7 +519,7 @@ class ConnectorKey(models.Model):
     connector = models.ForeignKey(Connector, on_delete=models.CASCADE)
     key_type = models.IntegerField(null=True, blank=True, choices=generate_choices(SourceKeyType),
                                    default=SourceKeyType.UNKNOWN_SKT)
-    key = models.TextField()
+    key = EncryptedTextField()
     key_md5 = models.CharField(max_length=255, null=True, blank=True)
     metadata = models.JSONField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
@@ -535,47 +536,8 @@ class ConnectorKey(models.Model):
 
     @property
     def proto(self):
-        key_value = self.key
-        if self.key_type in [SourceKeyType.DATADOG_APP_KEY, SourceKeyType.DATADOG_API_KEY,
-                             SourceKeyType.NEWRELIC_API_KEY, SourceKeyType.NEWRELIC_APP_ID,
-                             SourceKeyType.NEWRELIC_QUERY_KEY,
-                             SourceKeyType.SLACK_BOT_AUTH_TOKEN,
-                             SourceKeyType.HONEYBADGER_USERNAME,
-                             SourceKeyType.HONEYBADGER_PASSWORD,
-                             SourceKeyType.HONEYBADGER_PROJECT_ID, SourceKeyType.AWS_ACCESS_KEY,
-                             SourceKeyType.AWS_SECRET_KEY, SourceKeyType.DATADOG_AUTH_TOKEN,
-                             SourceKeyType.GOOGLE_CHAT_BOT_OAUTH_TOKEN,
-                             SourceKeyType.GRAFANA_API_KEY,
-                             SourceKeyType.AGENT_PROXY_API_KEY,
-                             SourceKeyType.PAGER_DUTY_API_KEY,
-                             SourceKeyType.ROOTLY_API_KEY,
-                             SourceKeyType.GITHUB_ACTIONS_TOKEN,
-                             SourceKeyType.AGENT_PROXY_HOST,
-                             SourceKeyType.AWS_ASSUMED_ROLE_ARN,
-                             SourceKeyType.CLICKHOUSE_USER, SourceKeyType.CLICKHOUSE_PASSWORD,
-                             SourceKeyType.GCM_PROJECT_ID, SourceKeyType.GCM_PRIVATE_KEY,
-                             SourceKeyType.GCM_CLIENT_EMAIL, SourceKeyType.PAGER_DUTY_API_KEY,
-                             SourceKeyType.POSTGRES_PASSWORD, SourceKeyType.POSTGRES_USER,
-                             SourceKeyType.OPS_GENIE_API_KEY,
-                             SourceKeyType.SMTP_PASSWORD,
-                             SourceKeyType.OPEN_AI_API_KEY,
-                             SourceKeyType.REMOTE_SERVER_PASSWORD,
-                             SourceKeyType.REMOTE_SERVER_PEM,
-                             SourceKeyType.AZURE_CLIENT_SECRET,
-                             SourceKeyType.GKE_SERVICE_ACCOUNT_JSON,
-                             SourceKeyType.ELASTIC_SEARCH_API_KEY_ID,
-                             SourceKeyType.ELASTIC_SEARCH_API_KEY,
-                             SourceKeyType.KUBERNETES_CLUSTER_TOKEN,
-                             SourceKeyType.KUBERNETES_CLUSTER_CERTIFICATE_AUTHORITY_DATA,
-                             SourceKeyType.KUBERNETES_CLUSTER_CERTIFICATE_AUTHORITY_PATH, 
-                             SourceKeyType.ZENDUTY_API_KEY,
-                             SourceKeyType.BIG_QUERY_SERVICE_ACCOUNT_JSON,
-                             SourceKeyType.JIRA_CLOUD_API_KEY,
-                             SourceKeyType.JIRA_EMAIL,
-                             SourceKeyType.JIRA_DOMAIN,
-                             SourceKeyType.ARGOCD_SERVER,
-                             SourceKeyType.ARGOCD_TOKEN]:
-            key_value = '*********' + self.key[-4:]
+        key_name = SourceKeyType.Name(self.key_type)
+        key_value = mask_secret(self.key) if is_sensitive_field(key_name) else self.key
         return ConnectorKeyProto(key_type=self.key_type,
                                  key=StringValue(value=key_value),
                                  is_active=BoolValue(value=self.is_active),
@@ -587,8 +549,10 @@ class ConnectorKey(models.Model):
 
     @property
     def unmasked_proto(self):
+        # This serializer is for trusted execution paths only. Public APIs must use proto.
+        key_value = resolve_secret_value(self.key)
         return ConnectorKeyProto(key_type=self.key_type,
-                                 key=StringValue(value=self.key),
+                                 key=StringValue(value=key_value),
                                  is_active=BoolValue(value=self.is_active),
                                  connector_id=UInt64Value(value=self.connector_id),
                                  created_at=int(self.created_at.replace(tzinfo=timezone.utc).timestamp()),

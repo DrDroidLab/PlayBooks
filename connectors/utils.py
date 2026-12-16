@@ -286,14 +286,15 @@ def trigger_connector_metadata_fetch(account: Account, connector: ConnectorProto
         return
     connector_id = connector.id.value
     connector_type: Source = connector.type
-    credentials_dict = generate_credentials_dict(connector_type, connector_keys)
-    if credentials_dict:
+    if connector_keys:
+        # Queue identifiers only. Workers load and resolve credentials just-in-time so
+        # secrets are not copied into Celery messages or the Task.fargs database field.
         saved_task = get_or_create_task(populate_connector_metadata.__name__, account.id, connector_id,
-                                        connector_type, credentials_dict)
+                                        connector_type)
         if saved_task:
             if not check_scheduled_or_running_task_run_for_task(saved_task):
                 current_date_time = current_datetime()
-                task = populate_connector_metadata.delay(account.id, connector_id, connector_type, credentials_dict)
+                task = populate_connector_metadata.delay(account.id, connector_id, connector_type)
                 try:
                     task_run = TaskRun.objects.create(task=saved_task, task_uuid=task.id,
                                                       status=PeriodicTaskStatus.SCHEDULED,

@@ -11,6 +11,7 @@ Brotli==1.1.0
 clickhouse-connect==0.7.8
 cron-descriptor==1.4.3
 croniter==2.0.5
+cryptography==42.0.8
 cssselect2==0.7.0
 cx_Oracle==8.3.0
 datadog-api-client==2.24.0

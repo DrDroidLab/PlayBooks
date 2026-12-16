@@ -3,11 +3,17 @@ from functools import wraps
 
 import uuid
 
+from utils.security_utils import redact_sensitive_data
+
 
 class SingleLineFilter(logging.Filter):
     def filter(self, record):
-        if isinstance(record.msg, str):
-            record.msg = record.msg.replace('\n', ' ')
+        try:
+            message = record.getMessage()
+        except Exception:
+            message = "[log message redacted]"
+        record.msg = redact_sensitive_data(message).replace('\n', ' ')
+        record.args = ()
         return True
 
 
@@ -18,14 +24,16 @@ def log_function_call(func):
         # Initialize the logger inside the wrapper to get the correct module name
         logger = logging.getLogger(func.__module__)
 
-        # Log the function name and its arguments
-        logger.info(f"Call ID: {uuid_str} Function '{func.__name__}', args: {args}, kwargs: {kwargs}")
+        # Never log request arguments: protobufs and credentials can contain arbitrary secrets.
+        logger.info("Call ID: %s Function '%s' invoked (args=%s, kwargs=%s)", uuid_str, func.__name__,
+                len(args), len(kwargs))
 
         # Call the actual function and get the response
         response = func(*args, **kwargs)
 
-        # Log the function's response
-        logger.info(f"Call ID: {uuid_str} Function '{func.__name__}' response: {response}")
+        # Responses may include one-time credentials; log only their type.
+        logger.info("Call ID: %s Function '%s' completed (response_type=%s)", uuid_str, func.__name__,
+                type(response).__name__)
 
         return response
 

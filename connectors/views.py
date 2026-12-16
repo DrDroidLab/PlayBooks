@@ -38,6 +38,7 @@ from protos.connectors.alert_ops_pb2 import CommWorkspace as CommWorkspaceProto,
 from protos.base_pb2 import Source, SourceModelType
 from protos.connectors.connector_pb2 import Connector as ConnectorProto
 from utils.proto_utils import dict_to_proto
+from utils.security_utils import can_manage_secrets, resolve_secret_value
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,9 @@ logger = logging.getLogger(__name__)
 def connectors_create(request_message: CreateConnectorRequest) -> Union[CreateConnectorResponse, HttpResponse]:
     account: Account = get_request_account()
     user: User = get_request_user()
+    if not can_manage_secrets(user, account):
+        return CreateConnectorResponse(success=BoolValue(value=False),
+                                       message=Message(title='Not authorized to manage secrets'))
 
     connector: ConnectorProto = request_message.connector
     connector_keys = request_message.connector_keys
@@ -129,6 +133,9 @@ def connectors_list(request_message: GetConnectorsListRequest) -> Union[GetConne
 @web_api(UpdateConnectorRequest)
 def connectors_update(request_message: UpdateConnectorRequest) -> Union[UpdateConnectorResponse, HttpResponse]:
     account: Account = get_request_account()
+    if not can_manage_secrets(get_request_user(), account):
+        return UpdateConnectorResponse(success=BoolValue(value=False),
+                                       message=Message(title='Not authorized to manage secrets'))
     connector_id = request_message.connector_id.value
     update_connector_ops = request_message.update_connector_ops
     if not connector_id or not update_connector_ops:
@@ -189,6 +196,9 @@ def connector_keys_get(request_message: GetConnectorKeysRequest) -> Union[GetCon
 @web_api(CreateConnectorRequest)
 def connectors_test_connection(request_message: CreateConnectorRequest) -> Union[CreateConnectorResponse, HttpResponse]:
     account: Account = get_request_account()
+    if not can_manage_secrets(get_request_user(), account):
+        return CreateConnectorResponse(success=BoolValue(value=False),
+                                       message=Message(title='Not authorized to manage secrets'))
     connector: ConnectorProto = request_message.connector
     if not connector:
         return CreateConnectorResponse(success=BoolValue(value=False),
@@ -207,6 +217,9 @@ def connectors_test_connection(request_message: CreateConnectorRequest) -> Union
     else:
         return CreateConnectorResponse(success=BoolValue(value=False),
                                        message=Message(title='Connector keys not found'))
+    for connector_key in connector.keys:
+        if connector_key.HasField('key'):
+            connector_key.key.value = resolve_secret_value(connector_key.key.value)
     all_keys_found = False
     all_ck_types = [ck.key_type for ck in connector.keys]
     required_key_types = integrations_connector_type_connector_keys_map.get(connector.type, [])

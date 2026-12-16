@@ -27,6 +27,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = env.str("DJANGO_SECRET_KEY", default='django-insecure-0=(%5(mscw_h4ah@i^n591qkor_(t+2d&+&j)4l8+4zpk65y%=')
+PLAYBOOKS_ENCRYPTION_KEY = env.str("PLAYBOOKS_ENCRYPTION_KEY", default="")
+PLAYBOOKS_SECRET_RESOLVER = env.str("PLAYBOOKS_SECRET_RESOLVER", default="")
+PLAYBOOKS_SENSITIVE_FIELDS = env.list("PLAYBOOKS_SENSITIVE_FIELDS", default=[])
+PLAYBOOKS_SECRET_MANAGE_PERMISSIONS = env.list(
+    "PLAYBOOKS_SECRET_MANAGE_PERMISSIONS",
+    default=["connectors.add_connectorkey", "connectors.change_connectorkey"],
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DJANGO_DEBUG", default=True)
